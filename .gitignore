@@ -1,0 +1,11 @@
+/bin/
+*.exe
+*.pdb
+*.user
+.vs/
+.idea/
+.vscode/
+*.sqlite*
+*.lnk
+*.zip
+Thumbs.db
