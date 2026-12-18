@@ -8,6 +8,25 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Windows.Automation;
 
+static class PetSettings
+{
+    internal static readonly string OverrideName = ReadName(AppDomain.CurrentDomain.BaseDirectory);
+    internal static readonly string Name = OverrideName ?? PetProfile.Name;
+
+    internal static string ReadName(string directory)
+    {
+        try
+        {
+            var path = Path.Combine(directory, "pet-name.txt");
+            if (!File.Exists(path) || new FileInfo(path).Length > 1024) return null;
+            var name = File.ReadAllText(path, Encoding.UTF8).Trim();
+            return name.Length > 0 && name.Length <= 64 && !name.Any(Char.IsControl) ? name : null;
+        }
+        catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
+    }
+}
+
 static class Activity
 {
     [DllImport("winsqlite3.dll")]
@@ -63,7 +82,7 @@ static class Activity
     public static bool Selected()
     {
         // A user-supplied display name also supports other installed pets.
-        bool desktop = false, match = PetProfile.MatchByName;
+        bool desktop = false, match = PetProfile.MatchByName || PetSettings.OverrideName != null;
         foreach (string row in File.ReadLines(Path.Combine(Root, "config.toml")))
         {
             string s = row.Trim();
@@ -155,7 +174,7 @@ static class PetWindow
         if (img == null || img.Current.IsOffscreen)
             return Rectangle.Empty;
         string name = img.Current.Name;
-        if (!String.Equals(name, PetProfile.Name, StringComparison.OrdinalIgnoreCase) && !name.StartsWith(PetProfile.Name + " ", StringComparison.OrdinalIgnoreCase))
+        if (!String.Equals(name, PetSettings.Name, StringComparison.OrdinalIgnoreCase) && !name.StartsWith(PetSettings.Name + " ", StringComparison.OrdinalIgnoreCase))
             return Rectangle.Empty;
         var r = img.Current.BoundingRectangle;
         if (r.IsEmpty || r.Width < 50 || r.Width > 960 || Math.Abs(r.Height / r.Width - 208.0 / 192) > .055)

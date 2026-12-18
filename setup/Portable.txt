@@ -1,0 +1,12 @@
+GPT-deskpet 1.0.0 · Windows 11 x64
+
+1. 将 ZIP 全部解压到同一个文件夹。
+2. 在 Codex 中开启智能伙伴。将 pet-name.txt 的第一行改成当前伙伴的显示名，以 UTF-8 保存。
+3. 打开 Codex 后，双击 GPTFocusPet.exe。托盘出现小白龙后，发起一项任务即可看到敲代码动画。
+4. 如需更改名称，先右键托盘图标退出，改好文件后再打开小程序。
+
+免安装版不会创建启动任务。完全退出 Codex 后小程序会一起退出，下次需手动启动。
+要随 Codex 启动，请改用 Releases 中的 Setup 安装程序。
+
+项目主页 https://github.com/lustarck/GPT-deskpet
+代码和文档使用 MIT 许可。内嵌的角色插画不在代码许可内。

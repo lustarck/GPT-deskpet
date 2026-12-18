@@ -8,7 +8,22 @@
 
 动画窗口贴着伙伴移动，点击和拖动会穿透到下方。小程序可以跟随 Codex 启动和退出，Windows 登录时不会单独启动。
 
-## 快速试用
+## 直接下载
+
+适用于 Windows 11 x64，需要 .NET Framework 4.8 和已启用智能伙伴的 Codex 桌面应用。无需自行编译。
+
+| 版本 | 使用方式 |
+| --- | --- |
+| [下载安装版 EXE](https://github.com/lustarck/GPT-deskpet/releases/latest/download/GPT-deskpet-Setup-x64.exe) | 填入当前伙伴的显示名，点击「安装」。小程序会随 Codex 启动和退出。 |
+| [下载免安装 ZIP](https://github.com/lustarck/GPT-deskpet/releases/latest/download/GPT-deskpet-Portable-x64.zip) | 完整解压，在 pet-name.txt 中填写伙伴名。打开 Codex 后运行 GPTFocusPet.exe。 |
+
+两种版本都包含小白龙的敲代码动画。程序只在任务进行时覆盖原伙伴。要改名，请先退出托盘程序，编辑主程序旁的 pet-name.txt 并保存为 UTF-8，然后重新启动小程序。安装版位于 %LOCALAPPDATA%\GPTFocusPet。
+
+卸载安装版时，先右键托盘小白龙并选择「退出本次运行」，再打开安装程序点击「卸载」。免安装版退出后移除解压目录即可。
+
+当前版本未做代码签名。可在 [Releases](https://github.com/lustarck/GPT-deskpet/releases/latest) 下载 SHA256SUMS.txt 核对文件。
+
+## 从源码构建
 
 准备一台 Windows 11 x64 电脑，安装带智能伙伴功能的 Codex 桌面应用和 .NET Framework 4.8。先在 Codex 中打开伙伴悬浮窗，记下伙伴的显示名。
 
@@ -23,7 +38,7 @@
 
 如果使用名为 GPT、标识为 `custom:gpt-dragon` 的本地伙伴，可以直接运行 `.\build.ps1`。其他同名伙伴请显式传入 `-PetName 'GPT'`。
 
-## 跟随 Codex 启停
+### 从源码安装
 
 试用满意后，右键托盘的小白龙，选择「退出本次运行」，再运行以下命令。
 
@@ -49,6 +64,8 @@
 ```
 
 测试使用临时 SQLite 数据和独立进程，覆盖并发任务、旧记录、取消、失败及主进程退出。不会关闭正在运行的 Codex。
+
+运行 .\package.ps1 -Test 可生成安装程序、免安装包和 SHA-256 校验文件，输出到 bin\release。打包测试会检查嵌入的程序、中文名称配置和卸载文件范围。
 
 要换动画，请将 `assets/Typing.png` 换成一张 **1152 × 208** 的透明 PNG，横排 6 帧，每帧 **192 × 208**，然后重新构建。星空背景和播放节奏分别在 `src/Art.cs` 和 `src/FocusPet.cs` 中调整。
 

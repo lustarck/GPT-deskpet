@@ -18,6 +18,22 @@ static class ActivityTest
 
     static void Main()
     {
+        string temp = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temp);
+        string profile = Path.Combine(temp, "pet-name.txt");
+        try
+        {
+            if (PetSettings.ReadName(temp) != null) throw new Exception("Missing name should use the default");
+            File.WriteAllText(profile, "  星云 Luna \r\n", Encoding.UTF8);
+            if (PetSettings.ReadName(temp) != "星云 Luna") throw new Exception("Name override failed");
+            File.WriteAllText(profile, "A\nB");
+            if (PetSettings.ReadName(temp) != null) throw new Exception("Invalid name was accepted");
+        }
+        finally
+        {
+            File.Delete(profile);
+            Directory.Delete(temp);
+        }
         string file = Path.GetTempFileName();
         IntPtr db = IntPtr.Zero;
         try

@@ -24,7 +24,7 @@ try {
     $escaped = $PetName.Trim().Replace('"', '""')
     $byName = $PSBoundParameters.ContainsKey('PetName').ToString().ToLowerInvariant()
     $profile = 'static class PetProfile { public const string Name = @"' + $escaped +
-        '"; public const bool MatchByName = ' + $byName + '; }'
+        '"; public static readonly bool MatchByName = ' + $byName + '; }'
     Set-Content -LiteralPath bin\PetProfile.cs -Value $profile -Encoding UTF8
     $common = @('/resource:assets\Typing.png,Typing.png','src\Art.cs','src\FocusPet.cs','src\CodexHost.cs')
     Invoke-DeskpetCompiler (@('/target:winexe','/out:bin\GPTFocusPet.exe') + $common + @('bin\PetProfile.cs','src\Activity.cs'))
