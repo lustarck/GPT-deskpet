@@ -26,9 +26,16 @@ try {
     $profile = 'static class PetProfile { public const string Name = @"' + $escaped +
         '"; public static readonly bool MatchByName = ' + $byName + '; }'
     Set-Content -LiteralPath bin\PetProfile.cs -Value $profile -Encoding UTF8
-    $common = @('/resource:assets\Typing.png,Typing.png','src\Art.cs','src\FocusPet.cs','src\CodexHost.cs')
+    $common = @('/resource:assets\Typing.png,Typing.png','/resource:assets\Groom.png,Groom.png',
+        'src\Art.cs','src\Motion.cs','src\DragGate.cs','src\NativeMask.cs','src\FocusPet.cs','src\CodexHost.cs')
     Invoke-DeskpetCompiler (@('/target:winexe','/out:bin\GPTFocusPet.exe') + $common + @('bin\PetProfile.cs','src\Activity.cs'))
     if ($Test) {
+        Invoke-DeskpetCompiler @('/out:bin\DragTests.exe','src\DragGate.cs','src\Motion.cs','tests\DragTests.cs')
+        & .\bin\DragTests.exe
+        if ($LASTEXITCODE) { throw 'DragTests failed.' }
+        Invoke-DeskpetCompiler @('/out:bin\StartupTests.exe','tests\StartupTests.cs')
+        & .\bin\StartupTests.exe .\bin\GPTFocusPet.exe
+        if ($LASTEXITCODE) { throw 'StartupTests failed.' }
         foreach ($name in 'Transitions','HostExitTest') {
             Invoke-DeskpetCompiler (@("/main:$name","/out:bin\$name.exe") + $common + @('tests\Transitions.cs','tests\HostExitTest.cs'))
             & ".\bin\$name.exe"

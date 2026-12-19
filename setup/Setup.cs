@@ -9,7 +9,7 @@ using System.Text;
 using System.Windows.Forms;
 
 [assembly: AssemblyTitle("GPT-deskpet Setup")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
 
 sealed class Setup : Form
 {
@@ -157,7 +157,7 @@ sealed class Setup : Form
 
     internal Setup()
     {
-        Text = "GPT-deskpet  1.0.0";
+        Text = "GPT-deskpet  1.1.0";
         Font = new Font("Microsoft YaHei UI", 10f);
         AutoScaleMode = AutoScaleMode.Dpi;
         StartPosition = FormStartPosition.CenterScreen;

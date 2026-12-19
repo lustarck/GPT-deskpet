@@ -28,6 +28,8 @@ static class Activity
 static class PetWindow
 {
     internal static int HostPid;
+    internal static IntPtr Window;
+    internal static Rectangle Box;
     public static void SetProcessDpiAwarenessContext(IntPtr i)
     {
     }
@@ -39,12 +41,12 @@ static class PetWindow
 
     public static IntPtr Find()
     {
-        return new IntPtr(1);
+        return Window;
     }
 
     public static Rectangle Locate(IntPtr i)
     {
-        return new Rectangle(-28000, -28000, 113, 122);
+        return Box;
     }
 }
 
@@ -52,6 +54,46 @@ static class Transitions
 {
     [DllImport("user32.dll")]
     static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")]
+    static extern int GetWindowRgn(IntPtr h, IntPtr r);
+    [DllImport("gdi32.dll")]
+    static extern IntPtr CreateRectRgn(int left, int top, int right, int bottom);
+    [DllImport("gdi32.dll")]
+    static extern bool DeleteObject(IntPtr obj);
+    [DllImport("gdi32.dll")]
+    static extern bool PtInRegion(IntPtr region, int x, int y);
+
+    static void CheckRegion(bool active)
+    {
+        IntPtr region = CreateRectRgn(0, 0, 0, 0);
+        try
+        {
+            int state = GetWindowRgn(PetWindow.Window, region);
+            if (!active && state != 0) throw new Exception("Native pet was not restored");
+            if (!active) return;
+            if (state != 3 || !PtInRegion(region, 75, 54) || !PtInRegion(region, 75, 160))
+                throw new Exception("Missing drag target or toolbar");
+            using (var strip = new Bitmap("assets/Typing.png"))
+            using (var groom = new Bitmap("assets/Groom.png"))
+            {
+                for (int i = 0; i < Motion.TotalImages; i++)
+                using (var pose = Art.Render(strip, i, 113, 122, groom))
+                {
+                    int transparent = 0;
+                    for (int y = 0; y < pose.Height; y++)
+                    for (int x = 0; x < pose.Width; x++)
+                    {
+                        int alpha = pose.GetPixel(x, y).A;
+                        if (alpha == 0) transparent++;
+                        if (alpha < 255 && PtInRegion(region, 20 + x, 20 + y))
+                            throw new Exception("Underlying pet exposed at frame " + i);
+                    }
+                    if (transparent < 5000) throw new Exception("Opaque backdrop at frame " + i);
+                }
+            }
+        }
+        finally { DeleteObject(region); }
+    }
     static void Check(FocusPet pet, int count, int ms, bool visible, bool continuous)
     {
         Activity.value = count;
@@ -77,14 +119,26 @@ static class Transitions
     [STAThread]
     static void Main()
     {
-        using (var f = new FocusPet(Process.GetCurrentProcess()))
+        using (var native = new Form { FormBorderStyle = FormBorderStyle.None, ShowInTaskbar = false,
+            StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(-28000, -28000, 220, 220) })
         {
-            Check(f, 0, 550, false, false);
-            Check(f, 2, 1250, true, false);
-            Check(f, 1, 3200, true, true);
-            Check(f, 0, 1100, false, false);
-            Check(f, 1, 1150, true, false);
-            Check(f, 0, 1100, false, false);
+            PetWindow.Window = native.Handle;
+            PetWindow.HostPid = Process.GetCurrentProcess().Id;
+            PetWindow.Box = new Rectangle(native.Left + 20, native.Top + 20, 113, 122);
+            using (var f = new FocusPet(Process.GetCurrentProcess()))
+            {
+                Check(f, 0, 550, false, false);
+                Check(f, 2, 1250, true, false);
+                CheckRegion(true);
+                Check(f, 1, 3200, true, true);
+                Check(f, 0, 1100, false, false);
+                CheckRegion(false);
+                Check(f, 1, 1150, true, false);
+                Check(f, 0, 1100, false, false);
+                Check(f, 1, 1150, true, false);
+            }
+            CheckRegion(false);
+            Console.WriteLine("PASS 17 transparent frames, hit testing, idle and exit cleanup");
         }
     }
 }

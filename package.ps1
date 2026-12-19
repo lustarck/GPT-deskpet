@@ -10,6 +10,7 @@ try {
         '/resource:bin\GPTFocusPet.exe,GPTFocusPet.exe','/resource:assets\Preview.png,Preview.png')
     $setup = 'GPT-deskpet-Setup-x64.exe'
     $portable = 'GPT-deskpet-Portable-x64.zip'
+    $dragon = 'GPT-deskpet-Dragon.zip'
     $release = Join-Path $PSScriptRoot 'bin\release'
     [void][IO.Directory]::CreateDirectory($release)
     & $csc @refs /target:winexe "/out:$release\$setup" setup\Setup.cs src\CodexHost.cs
@@ -21,7 +22,8 @@ try {
     Set-Content -LiteralPath "$stage\pet-name.txt" -Encoding UTF8 -Value 'GPT'
     $files = @('README.txt','pet-name.txt','GPTFocusPet.exe','LICENSE') | ForEach-Object { Join-Path $stage $_ }
     Compress-Archive -LiteralPath $files -DestinationPath "$release\$portable" -Force
-    $hashes = foreach ($name in $setup,$portable) {
+    Compress-Archive -LiteralPath 'assets\gpt-dragon' -DestinationPath "$release\$dragon" -Force
+    $hashes = foreach ($name in $setup,$portable,$dragon) {
         (Get-FileHash -LiteralPath "$release\$name" -Algorithm SHA256).Hash.ToLowerInvariant() + '  ' + $name
     }
     Set-Content -LiteralPath "$release\SHA256SUMS.txt" -Value $hashes -Encoding ASCII

@@ -8,6 +8,7 @@ using System.Diagnostics;
 using System.Windows.Forms;
 using System.Threading;
 
+[assembly: AssemblyVersion("1.1.0.0")]
 sealed class FocusPet : Form
 {
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -32,6 +33,18 @@ sealed class FocusPet : Form
     static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int ht, uint flags);
     [DllImport("user32.dll")]
     static extern short GetAsyncKeyState(int key);
+    [DllImport("user32.dll")]
+    static extern bool GetCursorPos(out Point p);
+    [DllImport("user32.dll")]
+    static extern int GetSystemMetrics(int index);
+    readonly DragGate gesture = new DragGate();
+    readonly NativeMask mask = new NativeMask();
+    readonly AutoResetEvent readNow = new AutoResetEvent(false);
+    volatile bool settling, held, armed, tidying;
+    int refreshCount;
+    bool wasWorking;
+    long checkedAt = -1;
+    IntPtr owner;
     protected override CreateParams CreateParams
     {
         get
@@ -50,8 +63,8 @@ sealed class FocusPet : Form
         }
     }
 
-    readonly Bitmap strip;
-    readonly IntPtr[] bitmaps = new IntPtr[6];
+    readonly Bitmap strip, groom;
+    readonly IntPtr[] bitmaps = new IntPtr[Motion.TotalImages];
     readonly NotifyIcon tray = new NotifyIcon();
     readonly System.Windows.Forms.Timer tick = new System.Windows.Forms.Timer();
     readonly Stopwatch clock = Stopwatch.StartNew();
@@ -68,6 +81,7 @@ sealed class FocusPet : Form
     {
         public IntPtr owner;
         public Rectangle rect;
+        public bool selected;
         public int count;
         public long when;
     }
@@ -79,6 +93,7 @@ sealed class FocusPet : Form
         string file = null;
         long next = 0;
         int count = 0;
+        bool selected = false;
         while (!stopping)
         {
             int wait = 430;
@@ -94,30 +109,45 @@ sealed class FocusPet : Form
                 }
                 else
                 {
-                    if (clock.ElapsedMilliseconds >= next)
+                    long began = clock.ElapsedMilliseconds;
+                    if (Interlocked.Exchange(ref refreshCount, 0) != 0 || began >= next)
                     {
-                        if (file == null || !File.Exists(file))
-                            file = Activity.Db();
-                        count = Activity.Selected() ? Activity.Count(file) : 0;
-                        if (count < 0)
+                        selected = Activity.Selected();
+                        if (!selected)
+                            count = 0;
+                        else
                         {
-                            file = null;
-                            throw new IOException();
+                            try
+                            {
+                                if (file == null || !File.Exists(file))
+                                    file = Activity.Db();
+                                int reading = Activity.Count(file);
+                                if (reading >= 0)
+                                    count = reading;
+                                else
+                                    file = null;
+                            }
+                            catch (InvalidOperationException)
+                            {
+                                file = null;
+                                count = 0;
+                            }
                         }
 
                         next = clock.ElapsedMilliseconds + 350;
                     }
 
-                    var bounds = count == 0 ? Rectangle.Empty : PetWindow.Locate(h);
+                    var bounds = selected ? PetWindow.Locate(h) : Rectangle.Empty;
                     latest = new Sample
                     {
                         owner = h,
                         rect = bounds,
                         count = count,
-                        when = clock.ElapsedMilliseconds
+                        selected = selected,
+                        when = began
                     };
-                    if (count > 0)
-                        wait = (GetAsyncKeyState(1) & 0x8000) != 0 ? 45 : 140;
+                    if (selected)
+                        wait = settling ? 16 : armed ? 22 : held ? 40 : tidying ? 45 : count > 0 ? 120 : 230;
                 }
             }
             catch
@@ -129,13 +159,13 @@ sealed class FocusPet : Form
                 wait = 380;
             }
 
-            Thread.Sleep(wait);
+            readNow.WaitOne(wait);
         }
     }
 
     void ClearFrames()
     {
-        for (int i = 0; i < 6; i++)
+        for (int i = 0; i < bitmaps.Length; i++)
         {
             if (bitmaps[i] != IntPtr.Zero)
                 DeleteObject(bitmaps[i]);
@@ -145,20 +175,38 @@ sealed class FocusPet : Form
         cached = Size.Empty;
     }
 
-    void Render(Rectangle r, int index)
+    void Prepare(Rectangle r)
     {
         if (cached != r.Size)
         {
             ClearFrames();
-            for (int i = 0; i < 6; i++)
-                using (var im = Art.Render(strip, i, r.Width, r.Height))
+            for (int i = 0; i < bitmaps.Length; i++)
+            {
+                using (var im = Art.Render(strip, i, r.Width, r.Height, groom))
                 {
+                    mask.Include(im, i == 0);
                     bitmaps[i] = im.GetHbitmap(Color.FromArgb(0));
                 }
+            }
 
             cached = r.Size;
         }
+    }
 
+    void ClearOverlay()
+    {
+        if (shown)
+        {
+            ShowWindow(Handle, 0);
+            shown = false;
+            frame = -1;
+        }
+
+        mask.Restore();
+    }
+
+    void Render(Rectangle r, int index)
+    {
         IntPtr mem = CreateCompatibleDC(IntPtr.Zero), old = SelectObject(mem, bitmaps[index]);
         try
         {
@@ -170,7 +218,11 @@ sealed class FocusPet : Form
             Point pos = r.Location, zero = Point.Empty;
             Size size = r.Size;
             if (!UpdateLayeredWindow(Handle, IntPtr.Zero, ref pos, ref size, mem, ref zero, 0, ref blend, 2))
+            {
+                ClearOverlay();
                 return;
+            }
+
             frame = index;
             prev = r;
         }
@@ -202,26 +254,65 @@ sealed class FocusPet : Form
             }
         }
 
-        bool fresh = now - s.when < 2300;
-        bool active = fresh && s.count > 0 && !s.rect.IsEmpty && PetWindow.Available(s.owner);
-        string tip = "GPT 智能伙伴 · " + (active ? "敲代码中  " + s.count + " 个会话" : s.owner == IntPtr.Zero ? "等待伙伴窗口" : !fresh ? "等待任务状态" : s.count > 0 ? "等待匹配的伙伴" : "待机");
+        if (s.owner != owner)
+        {
+            ClearOverlay();
+            gesture.Reset();
+            owner = s.owner;
+        }
+
+        bool fresh = now - s.when < 850;
+        bool hasWork = fresh && s.count > 0;
+        bool selected = fresh && s.selected && PetWindow.Available(s.owner);
+        bool down = selected && (GetAsyncKeyState(GetSystemMetrics(23) != 0 ? 2 : 1) & 0x8000) != 0;
+        Point cursor = Point.Empty;
+        if (down && !GetCursorPos(out cursor))
+            down = false;
+        bool hide = gesture.Step(now, down, cursor, s.rect, s.when, selected);
+        long resume = gesture.ResumedAt;
+        long elapsed = now - resume;
+        tidying = resume >= 0 && elapsed < Motion.TidyMs && !hide;
+        if (gesture.Settling != settling || gesture.Held != held || gesture.Armed != armed)
+        {
+            settling = gesture.Settling;
+            held = gesture.Held;
+            armed = gesture.Armed;
+            if (settling)
+                Interlocked.Exchange(ref refreshCount, 1);
+            readNow.Set();
+        }
+
+        if (tidying && elapsed >= Motion.TidyMs - 90 && checkedAt != resume)
+        {
+            checkedAt = resume;
+            Interlocked.Exchange(ref refreshCount, 1);
+            readNow.Set();
+        }
+
+        int interval = selected && (hasWork || hide || down || tidying) ? 10 : 25;
+        if (tick.Interval != interval)
+            tick.Interval = interval;
+        if (hasWork && !wasWorking)
+            start = now;
+        wasWorking = hasWork;
+        int index = Motion.Frame(now, resume, start, hasWork, hide || !selected || s.rect.IsEmpty);
+        bool active = index >= 0;
+        string tip = "GPT 智能伙伴 · " + (held ? "拎起中" : tidying ? "整理仪容" : active ? "敲代码中  " + s.count + " 个会话" : s.owner == IntPtr.Zero ? "等待伙伴窗口" : !fresh ? "等待任务状态" : s.count > 0 ? "等待 GPT 本地版" : "待机");
         if (tray.Text != tip)
             tray.Text = tip;
         if (!active)
         {
-            if (shown)
-            {
-                ShowWindow(Handle, 0);
-                shown = false;
-                frame = -1;
-            }
-
+            ClearOverlay();
             return;
         }
 
-        if (!shown)
-            start = now;
-        int index = Math.Min(5, (int)((now - start) % 820) / 120);
+        Prepare(s.rect);
+        if (!mask.Ensure(owner, s.rect, now))
+        {
+            ClearOverlay();
+            return;
+        }
+
         if (index != frame || prev != s.rect)
             Render(s.rect, index);
         if (shown && now >= top)
@@ -240,6 +331,9 @@ sealed class FocusPet : Form
         using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Typing.png"))
         using (var img = new Bitmap(stream))
             strip = new Bitmap(img);
+        using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Groom.png"))
+        using (var img = new Bitmap(stream))
+            groom = new Bitmap(img);
         using (var small = Art.Render(strip, 0, 32, 32))
         {
             IntPtr ptr = small.GetHicon();
@@ -275,12 +369,15 @@ sealed class FocusPet : Form
         if (disposing && !stopping)
         {
             stopping = true;
+            readNow.Set();
             tick.Dispose();
             tray.Visible = false;
             tray.Dispose();
             trayIcon.Dispose();
+            mask.Dispose();
             ClearFrames();
             strip.Dispose();
+            groom.Dispose();
         }
 
         base.Dispose(disposing);
