@@ -9,7 +9,7 @@ using System.Text;
 using System.Windows.Forms;
 
 [assembly: AssemblyTitle("GPT-deskpet Setup")]
-[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.2.0")]
 
 sealed class Setup : Form
 {
@@ -157,7 +157,7 @@ sealed class Setup : Form
 
     internal Setup()
     {
-        Text = "GPT-deskpet  1.1.0";
+        Text = "GPT-deskpet  1.2.2";
         Font = new Font("Microsoft YaHei UI", 10f);
         AutoScaleMode = AutoScaleMode.Dpi;
         StartPosition = FormStartPosition.CenterScreen;
@@ -173,7 +173,7 @@ sealed class Setup : Form
         Controls.Add(new Label { Text = "填写 Codex 中已启用的智能伙伴显示名", Bounds = new Rectangle(172, 82, 360, 32) });
         nameBox.Bounds = new Rectangle(174, 119, 331, 32);
         Controls.Add(nameBox);
-        Controls.Add(new Label { Text = "仅为当前用户创建跟随 Codex 启动的计划任务。\n全部任务完成后恢复原伙伴，退出 Codex 时小程序一起退出。",
+        Controls.Add(new Label { Text = "仅为当前用户创建跟随 Codex 启动的计划任务。\n任务结束后恢复待机，完全退出 Codex 后小程序一起退出。",
             Bounds = new Rectangle(28, 182, 490, 58) });
         var install = new Button { Text = "安装", Bounds = new Rectangle(391, 250, 114, 38),
             BackColor = Color.FromArgb(79, 64, 145), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };

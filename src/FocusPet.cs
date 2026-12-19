@@ -8,7 +8,7 @@ using System.Diagnostics;
 using System.Windows.Forms;
 using System.Threading;
 
-[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.2.0")]
 sealed class FocusPet : Form
 {
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -32,6 +32,20 @@ sealed class FocusPet : Form
     [DllImport("user32.dll")]
     static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int ht, uint flags);
     [DllImport("user32.dll")]
+    static extern IntPtr GetWindow(IntPtr h, uint command);
+    // Activation on mouse-down can raise the native hit area above our pose.
+    // Correct the relative order on the next tick instead of waiting for the
+    // periodic topmost refresh. Do not disturb unrelated windows above us.
+    bool BehindPet(){
+        IntPtr at = Handle;
+        for(int i=0;i<24;i++){
+            at=GetWindow(at,3); // GW_HWNDPREV
+            if(at==IntPtr.Zero)return false;
+            if(at==owner)return true;
+        }
+        return false;
+    }
+    [DllImport("user32.dll")]
     static extern short GetAsyncKeyState(int key);
     [DllImport("user32.dll")]
     static extern bool GetCursorPos(out Point p);
@@ -42,7 +56,9 @@ sealed class FocusPet : Form
     readonly AutoResetEvent readNow = new AutoResetEvent(false);
     volatile bool settling, held, armed, tidying;
     int refreshCount;
-    bool wasWorking;
+    readonly Life sequence = new Life();
+    readonly Pointer pointer = new Pointer();
+    readonly HeadStroke petting = new HeadStroke();
     long checkedAt = -1;
     IntPtr owner;
     protected override CreateParams CreateParams
@@ -63,7 +79,7 @@ sealed class FocusPet : Form
         }
     }
 
-    readonly Bitmap strip, groom;
+    readonly Bitmap strip, groom, life, atlas;
     readonly IntPtr[] bitmaps = new IntPtr[Motion.TotalImages];
     readonly NotifyIcon tray = new NotifyIcon();
     readonly System.Windows.Forms.Timer tick = new System.Windows.Forms.Timer();
@@ -76,7 +92,7 @@ sealed class FocusPet : Form
     int frame = -1;
     bool shown;
     volatile bool stopping;
-    long start, top;
+    long top;
     class Sample
     {
         public IntPtr owner;
@@ -182,7 +198,7 @@ sealed class FocusPet : Form
             ClearFrames();
             for (int i = 0; i < bitmaps.Length; i++)
             {
-                using (var im = Art.Render(strip, i, r.Width, r.Height, groom))
+                using (var im = Art.Render(strip, i, r.Width, r.Height, groom, life, atlas))
                 {
                     mask.Include(im, i == 0);
                     bitmaps[i] = im.GetHbitmap(Color.FromArgb(0));
@@ -257,7 +273,7 @@ sealed class FocusPet : Form
         if (s.owner != owner)
         {
             ClearOverlay();
-            gesture.Reset();
+            gesture.Reset(); sequence.Reset(); petting.Reset(); pointer.Reset();
             owner = s.owner;
         }
 
@@ -266,9 +282,13 @@ sealed class FocusPet : Form
         bool selected = fresh && s.selected && PetWindow.Available(s.owner);
         bool down = selected && (GetAsyncKeyState(GetSystemMetrics(23) != 0 ? 2 : 1) & 0x8000) != 0;
         Point cursor = Point.Empty;
-        if (down && !GetCursorPos(out cursor))
+        bool positioned = selected && GetCursorPos(out cursor);
+        if (!positioned)
             down = false;
-        bool hide = gesture.Step(now, down, cursor, s.rect, s.when, selected);
+        bool hit = down && positioned && (!shown || mask.Hit(cursor, prev));
+        bool bar = down && !s.rect.IsEmpty && cursor.X >= s.rect.Left && cursor.X < s.rect.Right &&
+                   cursor.Y >= s.rect.Bottom && cursor.Y < s.rect.Bottom + s.rect.Height/2;
+        bool hide = gesture.Step(now, down, cursor, s.rect, s.when, selected, sequence.AtDesk, hit || bar);
         long resume = gesture.ResumedAt;
         long elapsed = now - resume;
         tidying = resume >= 0 && elapsed < Motion.TidyMs && !hide;
@@ -289,15 +309,31 @@ sealed class FocusPet : Form
             readNow.Set();
         }
 
-        int interval = selected && (hasWork || hide || down || tidying) ? 10 : 25;
+        int interval = selected && (hasWork || hide || down || tidying || shown) ? 10 : 25;
         if (tick.Interval != interval)
             tick.Interval = interval;
-        if (hasWork && !wasWorking)
-            start = now;
-        wasWorking = hasWork;
-        int index = Motion.Frame(now, resume, start, hasWork, hide || !selected || s.rect.IsEmpty);
+        bool blocked = hide || !selected || s.rect.IsEmpty;
+        bool stroke = petting.Step(now, cursor, s.rect, positioned && !down && !blocked && !tidying && !pointer.Jumping && sequence.CanPet
+            && (GetAsyncKeyState(2) & 0x8000)==0 && (GetAsyncKeyState(4) & 0x8000)==0);
+        int index = sequence.Step(now, resume, hasWork, blocked, stroke);
+        // Keep the desk on screen even if a new reaction is introduced later.
+        // Open, genuine drop/groom, and confirmed end-of-work are separate phases.
+        if (!blocked && hasWork && sequence.AtDesk && !Life.Seated(index))
+            index = Life.Seated(frame) ? frame : 0;
+        int reaction = pointer.Step(now, cursor, s.rect, down, blocked || !positioned,
+            index < 0 && !hasWork, hit);
+        if (!hasWork && index < 0) index = reaction;
         bool active = index >= 0;
-        string tip = "GPT 智能伙伴 · " + (held ? "拎起中" : tidying ? "整理仪容" : active ? "敲代码中  " + s.count + " 个会话" : s.owner == IntPtr.Zero ? "等待伙伴窗口" : !fresh ? "等待任务状态" : s.count > 0 ? "等待 GPT 本地版" : "待机");
+        string tip = "GPT 智能伙伴 · " + (held ? "拎起中" : tidying ? "整理仪容" : sequence.Label != null ? sequence.Label :
+            pointer.Jumping ? "跳跃" : pointer.Curious ? "好奇" : reaction >= 0 ? "待机" : active ? "敲代码中  " + s.count + " 个会话" : s.owner == IntPtr.Zero ? "等待伙伴窗口" : !fresh ? "等待任务状态" :
+            s.count > 0 ? "等待 GPT 本地版" : "待机");
+        if(mask.Guard!=null && !mask.Guard.Running){
+            ClearOverlay();
+            if(!mask.Guard.Start(host.Id, now)){
+                tray.Text="GPT 智能伙伴 · 等待显示保护";
+                return;
+            }
+        }
         if (tray.Text != tip)
             tray.Text = tip;
         if (!active)
@@ -315,16 +351,16 @@ sealed class FocusPet : Form
 
         if (index != frame || prev != s.rect)
             Render(s.rect, index);
-        if (shown && now >= top)
+        if (shown && (now >= top || ((pointer.Near || down || pointer.Jumping) && BehindPet())))
         {
             SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x13);
             top = now + 950;
         }
     }
 
-    public FocusPet(Process codex)
+    public FocusPet(Process codex, Recovery guard=null)
     {
-        host = codex;
+        host = codex; mask.Guard = guard;
         Text = "GPT Focus Pet";
         ShowInTaskbar = false;
         FormBorderStyle = FormBorderStyle.None;
@@ -334,6 +370,10 @@ sealed class FocusPet : Form
         using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Groom.png"))
         using (var img = new Bitmap(stream))
             groom = new Bitmap(img);
+        using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Life.png"))
+        using (var img = new Bitmap(stream)) life = new Bitmap(img);
+        using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Pet.png"))
+        using (var img = new Bitmap(stream)) atlas = new Bitmap(img);
         using (var small = Art.Render(strip, 0, 32, 32))
         {
             IntPtr ptr = small.GetHicon();
@@ -377,7 +417,7 @@ sealed class FocusPet : Form
             mask.Dispose();
             ClearFrames();
             strip.Dispose();
-            groom.Dispose();
+            groom.Dispose(); life.Dispose(); atlas.Dispose();
         }
 
         base.Dispose(disposing);
@@ -402,7 +442,8 @@ sealed class FocusPet : Form
             {
                 PetWindow.SetProcessDpiAwarenessContext(new IntPtr(-4));
                 Application.EnableVisualStyles();
-                using (var pet = new FocusPet(codex))
+                using (var guard = PetWindow.HostPid==codex.Id ? new Recovery() : null)
+                using (var pet = new FocusPet(codex,guard))
                 {
                     Application.Run();
                 }
@@ -417,6 +458,7 @@ sealed class FocusPet : Form
     [STAThread]
     static void Main(string[] args)
     {
+        if(args.Length==3 && args[0]=="--restore-mask"){Recovery.Watch(args);return;}
         using (var codex = CodexHost.Find(args))
         {
             if (codex == null)

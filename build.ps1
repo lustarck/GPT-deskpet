@@ -27,15 +27,27 @@ try {
         '"; public static readonly bool MatchByName = ' + $byName + '; }'
     Set-Content -LiteralPath bin\PetProfile.cs -Value $profile -Encoding UTF8
     $common = @('/resource:assets\Typing.png,Typing.png','/resource:assets\Groom.png,Groom.png',
-        'src\Art.cs','src\Motion.cs','src\DragGate.cs','src\NativeMask.cs','src\FocusPet.cs','src\CodexHost.cs')
+        '/resource:assets\Life.png,Life.png','/resource:assets\gpt-dragon\spritesheet.png,Pet.png','src\Pointer.cs','src\Life.cs','src\Recovery.cs','src\Art.cs','src\Motion.cs','src\DragGate.cs','src\NativeMask.cs','src\FocusPet.cs','src\CodexHost.cs')
     Invoke-DeskpetCompiler (@('/target:winexe','/out:bin\GPTFocusPet.exe') + $common + @('bin\PetProfile.cs','src\Activity.cs'))
     if ($Test) {
-        Invoke-DeskpetCompiler @('/out:bin\DragTests.exe','src\DragGate.cs','src\Motion.cs','tests\DragTests.cs')
+        Invoke-DeskpetCompiler @('/out:bin\DeskTests.exe','tests\DeskTests.cs','src\Pointer.cs','src\Life.cs','src\Motion.cs','src\DragGate.cs')
+        & .\bin\DeskTests.exe
+        if ($LASTEXITCODE) { throw 'DeskTests failed.' }
+        Invoke-DeskpetCompiler @('/out:bin\PointerTests.exe','tests\PointerTests.cs','src\Pointer.cs','src\Life.cs','src\Motion.cs')
+        & .\bin\PointerTests.exe
+        if ($LASTEXITCODE) { throw 'PointerTests failed.' }
+        Invoke-DeskpetCompiler @('/out:bin\DragTests.exe','src\DragGate.cs','src\Motion.cs','src\Life.cs','tests\DragTests.cs')
         & .\bin\DragTests.exe
         if ($LASTEXITCODE) { throw 'DragTests failed.' }
         Invoke-DeskpetCompiler @('/out:bin\StartupTests.exe','tests\StartupTests.cs')
         & .\bin\StartupTests.exe .\bin\GPTFocusPet.exe
         if ($LASTEXITCODE) { throw 'StartupTests failed.' }
+        Invoke-DeskpetCompiler @('/out:bin\LifeTests.exe','tests\LifeTests.cs','src\Life.cs','src\Motion.cs')
+        & .\bin\LifeTests.exe
+        if ($LASTEXITCODE) { throw 'LifeTests failed.' }
+        Invoke-DeskpetCompiler @('/out:bin\CrashTest.exe','tests\CrashTest.cs','src\NativeMask.cs','src\Recovery.cs')
+        & .\bin\CrashTest.exe
+        if ($LASTEXITCODE) { throw 'Crash recovery test failed.' }
         foreach ($name in 'Transitions','HostExitTest') {
             Invoke-DeskpetCompiler (@("/main:$name","/out:bin\$name.exe") + $common + @('tests\Transitions.cs','tests\HostExitTest.cs'))
             & ".\bin\$name.exe"

@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 
 static class Art
 {
-    public static Bitmap Render(Image strip, int i, int w, int h, Image groom = null)
+    public static Bitmap Render(Image strip, int i, int w, int h, Image groom = null, Image life = null, Image atlas = null)
     {
         var dest = new Bitmap(w, h, PixelFormat.Format32bppPArgb);
         using (var g = Graphics.FromImage(dest))
@@ -15,7 +15,7 @@ static class Art
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
             g.PixelOffsetMode = PixelOffsetMode.HighQuality;
             g.ScaleTransform(w / 192f, h / 208f);
-            int dy = 0;
+            int dy = 0, row = 0;
             if (i >= 6 && i < 15)
             {
                 strip = groom;
@@ -25,13 +25,20 @@ static class Art
                     dy = -2;
                 i -= 6;
             }
+            else if (i >= 31)
+            {
+                strip = atlas;
+                if (i < 35) i -= 31;
+                else if (i < 39) { row = 4; i -= 35; }
+                else { i -= 39; row = 9 + i / 8; i %= 8; }
+            }
             else if (i >= 15)
             {
-                dy = i == 15 ? -4 : 2;
-                i = i == 15 ? 4 : 5;
+                strip = life;
+                i -= 15;
             }
 
-            g.DrawImage(strip, new Rectangle(0, dy, 192, 208), 192 * i, 0, 192, 208, GraphicsUnit.Pixel);
+            g.DrawImage(strip, new Rectangle(0, dy, 192, 208), 192 * i, 208 * row, 192, 208, GraphicsUnit.Pixel);
         }
 
         // Stabilize near-solid interior pixels for the shared drag target.

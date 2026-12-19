@@ -14,10 +14,11 @@ class DragTests
             throw new Exception(s);
     }
 
+    static Life life = new Life(42);
     static int Scene(DragGate g, long t, bool down, int x, int pointerX, bool working)
     {
         bool hide = g.Step(t, down, new Point(pointerX, 120), At(x), t - 1, true);
-        return Motion.Frame(t, g.ResumedAt, 0, working, hide);
+        return life.Step(t, g.ResumedAt, working, hide, false);
     }
 
     static void GroomTests()
@@ -54,8 +55,8 @@ class DragTests
             int t0 = 880 + Motion.TidyMs;
             Check(Scene(g, t0, false, 502, 520, endWork) == (endWork ? 15 : -1), "correct exit");
             Check(Scene(g, t0 + Motion.SitMs, false, 502, 520, endWork) == (endWork ? 0 : -1), "typing loop or idle");
-            Scene(g, 3000, false, 540, 550, endWork);
-            for (int t = 3020; t <= 3140; t += 20)
+            Scene(g, 3120, false, 540, 550, endWork);
+            for (int t = 3140; t <= 3180; t += 20)
                 Scene(g, t, false, 540, 550, endWork);
             Check(g.ResumedAt < 0, "non-user movement");
             Scene(g, 3200, true, 540, 550, working);

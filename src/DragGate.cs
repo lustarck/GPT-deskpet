@@ -91,6 +91,11 @@ sealed class DragGate
 
     public bool Step(long now, bool down, Point point, Rectangle box, long sampledAt, bool selected = true)
     {
+        return Step(now,down,point,box,sampledAt,selected,false,true);
+    }
+    public bool Step(long now, bool down, Point point, Rectangle box, long sampledAt, bool selected,
+                     bool desk, bool hit)
+    {
         // Task state must never cancel a drag or interrupt the grooming sequence.
         if (!selected)
         {
@@ -109,14 +114,23 @@ sealed class DragGate
             grabBox = previous.IsEmpty ? box : previous;
             dragged = false;
             lateUntil = -1;
-            fromPet = Near(point, grabBox) || Near(point, box);
+            fromPet = (Near(point, grabBox) || Near(point, box)) && (!desk || hit);
+        }
+
+        // Tooltip/layout changes can move the avatar without a drag. Follow
+        // the new location directly while seated. A real grab or a delayed
+        // position sample after release still uses the normal landing gate.
+        if (desk && mode != Mode.Held && mode != Mode.Landing && moved)
+        {
+            bool displaced = !grabBox.IsEmpty && (Math.Abs(box.X-grabBox.X)>=3 || Math.Abs(box.Y-grabBox.Y)>=3);
+            moved = fromPet && displaced && (down || wasDown || now <= lateUntil);
         }
 
         if (fresh && (down || wasDown || (Settling && animateLanding)) && !grabBox.IsEmpty && !box.IsEmpty && (Math.Abs(box.X - grabBox.X) >= 3 || Math.Abs(box.Y - grabBox.Y) >= 3))
             dragged = true;
         if (down)
         {
-            bool near = Near(point, previous) || Near(point, box);
+            bool near = (Near(point, previous) || Near(point, box)) && (!desk || fromPet);
             if (mode == Mode.Landing && near)
                 mode = Mode.Held;
             if (mode == Mode.Free && previous.IsEmpty && near)
@@ -127,7 +141,8 @@ sealed class DragGate
                 origin = point;
             }
 
-            if (mode == Mode.Armed && (Math.Abs(point.X - origin.X) >= 3 || Math.Abs(point.Y - origin.Y) >= 3))
+            int minimum = desk ? Math.Max(5,box.Width/22) : 3;
+            if (mode == Mode.Armed && (Math.Abs(point.X - origin.X) >= minimum || Math.Abs(point.Y - origin.Y) >= minimum))
                 mode = Mode.Held;
             if (moved)
                 mode = Mode.Held;

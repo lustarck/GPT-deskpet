@@ -32,8 +32,8 @@ static class Motion
         210
     };
     public const int TidyMs = 1640;
-    public const int SitMs = 180;
-    public const int TotalImages = 17;
+    public const int SitMs = 580;
+    public const int TotalImages = 55;
     public static int Tidy(long elapsed)
     {
         if (elapsed < 0)
@@ -48,18 +48,4 @@ static class Motion
         return -1;
     }
 
-    public static int Frame(long now, long resume, long loopStart, bool work, bool suppressed)
-    {
-        if (suppressed)
-            return -1;
-        long elapsed = now - resume;
-        if (resume >= 0 && elapsed >= 0 && elapsed < TidyMs)
-            return Tidy(elapsed);
-        if (!work)
-            return -1;
-        if (resume >= 0 && elapsed >= TidyMs && elapsed < TidyMs + SitMs)
-            return elapsed < TidyMs + 80 ? 15 : 16;
-        long start = Math.Max(loopStart, resume >= 0 ? resume + TidyMs + SitMs : 0);
-        return Math.Min(5, (int)(Math.Max(0, now - start) % 820) / 120);
-    }
 }

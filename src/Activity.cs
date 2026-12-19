@@ -131,7 +131,7 @@ static class PetWindow
         return h != IntPtr.Zero && IsWindowVisible(h) && !IsIconic(h) && (DwmGetWindowAttribute(h, 14, out v, 4) != 0 || v == 0);
     }
 
-    static bool Suitable(IntPtr h)
+    internal static bool Suitable(IntPtr h)
     {
         if ((GetWindowLong(h, -20) & 0x88) != 0x88 || !Available(h))
             return false;

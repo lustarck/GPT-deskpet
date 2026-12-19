@@ -31,6 +31,7 @@ sealed class NativeMask : IDisposable
     static extern bool EqualRgn(IntPtr a, IntPtr b);
     [DllImport("gdi32.dll")]
     static extern bool DeleteObject(IntPtr handle);
+    internal Recovery Guard;
     IntPtr window, expected;
     Rectangle target;
     Size outer;
@@ -79,6 +80,13 @@ sealed class NativeMask : IDisposable
         }
     }
 
+    [DllImport("gdi32.dll")]
+    static extern bool PtInRegion(IntPtr r, int x, int y);
+    public bool Hit(Point cursor, Rectangle bounds)
+    {
+        return expected != IntPtr.Zero && bounds.Contains(cursor) &&
+            PtInRegion(expected, target.X + cursor.X - bounds.X, target.Y + cursor.Y - bounds.Y);
+    }
     public void Restore()
     {
         if (window == IntPtr.Zero)
@@ -148,7 +156,7 @@ sealed class NativeMask : IDisposable
 
             // Win32 takes ownership of full on success. Keep a private copy
             // so another program's region is never removed during cleanup.
-            if (kept < w * box.Height / 12 || CombineRgn(copy, full, IntPtr.Zero, 5) == 0 || SetWindowRgn(h, full, true) == 0)
+            if (kept < w * box.Height / 12 || CombineRgn(copy, full, IntPtr.Zero, 5) == 0 || (Guard != null && !Guard.Record(h, copy)) || SetWindowRgn(h, full, true) == 0)
                 return false;
             full = IntPtr.Zero;
             if (expected != IntPtr.Zero)

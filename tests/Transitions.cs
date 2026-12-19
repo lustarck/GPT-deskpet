@@ -27,6 +27,7 @@ static class Activity
 
 static class PetWindow
 {
+    public static bool Suitable(IntPtr h){return h==Window;}
     internal static int HostPid;
     internal static IntPtr Window;
     internal static Rectangle Box;
@@ -74,10 +75,12 @@ static class Transitions
             if (state != 3 || !PtInRegion(region, 75, 54) || !PtInRegion(region, 75, 160))
                 throw new Exception("Missing drag target or toolbar");
             using (var strip = new Bitmap("assets/Typing.png"))
+            using (var atlas = new Bitmap("assets/gpt-dragon/spritesheet.png"))
+            using (var life = new Bitmap("assets/Life.png"))
             using (var groom = new Bitmap("assets/Groom.png"))
             {
                 for (int i = 0; i < Motion.TotalImages; i++)
-                using (var pose = Art.Render(strip, i, 113, 122, groom))
+                using (var pose = Art.Render(strip, i, 113, 122, groom, life, atlas))
                 {
                     int transparent = 0;
                     for (int y = 0; y < pose.Height; y++)
@@ -131,14 +134,14 @@ static class Transitions
                 Check(f, 2, 1250, true, false);
                 CheckRegion(true);
                 Check(f, 1, 3200, true, true);
-                Check(f, 0, 1100, false, false);
+                Check(f, 0, 2600, false, false);
                 CheckRegion(false);
                 Check(f, 1, 1150, true, false);
-                Check(f, 0, 1100, false, false);
+                Check(f, 0, 2600, false, false);
                 Check(f, 1, 1150, true, false);
             }
             CheckRegion(false);
-            Console.WriteLine("PASS 17 transparent frames, hit testing, idle and exit cleanup");
+            Console.WriteLine("PASS 55 transparent frames, hit testing, idle and exit cleanup");
         }
     }
 }
